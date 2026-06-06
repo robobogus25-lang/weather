@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Weather 7 Days</title>
+
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: linear-gradient(120deg, #74ebd5, #9face6);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+    }
+
+    .app {
+      background: white;
+      padding: 20px;
+      border-radius: 15px;
+      width: 380px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+      text-align: center;
+      position: relative;
+    }
+
+    h1 { margin-bottom: 10px; }
+
+    input {
+      width: 100%;
+      padding: 10px;
+      border-radius: 10px;
+      border: 1px solid #ccc;
+      margin-bottom: 5px;
+      outline: none;
+    }
+
+    button {
+      width: 100%;
+      padding: 10px;
+      border: none;
+      border-radius: 10px;
+      background: #4a6cf7;
+      color: white;
+      cursor: pointer;
+      margin-top: 5px;
+    }
+
+    button:hover {
+      background: #3a57d6;
+    }
+
+    .toggle {
+      background: #222;
+    }
+
+    .temp {
+      font-size: 40px;
+      font-weight: bold;
+    }
+
+    .error {
+      color: red;
+      margin-top: 10px;
+    }
+
+    .mode {
+      font-size: 12px;
+      color: #666;
+      margin-top: 5px;
+    }
+
+    /* 🔽 AUTOCOMPLETE */
+    .suggestions {
+      position: absolute;
+      top: 110px;
+      left: 20px;
+      right: 20px;
+      background: white;
+      border-radius: 10px;
+      box-shadow: 0 5px 15px rgba(0,0,0,0.15);
+      max-height: 180px;
+      overflow-y: auto;
+      z-index: 10;
+    }
+
+    .suggestion {
+      padding: 10px;
+      cursor: pointer;
+      text-align: left;
+    }
+
+    .suggestion:hover {
+      background: #f0f0f0;
+    }
+
+    /* 🌤️ forecast */
+    .forecast {
+      margin-top: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .day {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px;
+      border-radius: 10px;
+      background: #f5f5f5;
+    }
+
+    .day img {
+      width: 35px;
+      height: 35px;
+    }
+
+    .left {
+      text-align: left;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="app">
+    <h1>🌦️ Погода</h1>
+
+    <input id="cityInput" placeholder="Введи місто..." oninput="handleInput()" />
+    <div id="suggestions" class="suggestions"></div>
+
+    <button onclick="getWeather()">Пошук</button>
+    <button class="toggle" onclick="toggleUnit()">Перемкнути °C / °F</button>
+
+    <div class="mode" id="modeText">Режим: °C</div>
+
+    <div id="result"></div>
+    <div id="forecast" class="forecast"></div>
+    <div id="error" class="error"></div>
+  </div>
+
+<script>
+const API_KEY = "3b046d188bb24fab9c3153903260406";
+
+let unit = "c";
+let lastCity = "";
+let debounceTimer = null;
+
+function toggleUnit() {
+  unit = unit === "c" ? "f" : "c";
+  document.getElementById("modeText").innerText =
+    "Режим: " + (unit === "c" ? "°C" : "°F");
+
+  if (lastCity) getWeather(lastCity);
+}
+
+/* 🌍 WEATHER + FORECAST */
+async function getWeather(cityFromClick = null) {
+  const city = cityFromClick || document.getElementById("cityInput").value;
+
+  const result = document.getElementById("result");
+  const forecastBox = document.getElementById("forecast");
+  const error = document.getElementById("error");
+
+  result.innerHTML = "";
+  forecastBox.innerHTML = "";
+  error.innerHTML = "";
+
+  if (!city) {
+    error.innerText = "Введи місто!";
+    return;
+  }
+
+  lastCity = city;
+  document.getElementById("suggestions").innerHTML = "";
+
+  try {
+    const res = await fetch(
+      `https://api.weatherapi.com/v1/forecast.json?key=${API_KEY}&q=${city}&days=7&lang=uk`
+    );
+
+    const data = await res.json();
+
+    if (!res.ok) throw new Error();
+
+    const currentTemp =
+      unit === "c" ? data.current.temp_c : data.current.temp_f;
+
+    const symbol = unit === "c" ? "°C" : "°F";
+
+    result.innerHTML = `
+      <h2>${data.location.name}, ${data.location.country}</h2>
+      <div class="temp">${currentTemp}${symbol}</div>
+      <p>${data.current.condition.text}</p>
+      <img src="https:${data.current.condition.icon}" />
+    `;
+
+    /* 🌤️ 7-day forecast */
+    data.forecast.forecastday.forEach(day => {
+      const max = unit === "c" ? day.day.maxtemp_c : day.day.maxtemp_f;
+      const min = unit === "c" ? day.day.mintemp_c : day.day.mintemp_f;
+
+      const div = document.createElement("div");
+      div.className = "day";
+
+      div.innerHTML = `
+        <div class="left">
+          <b>${day.date}</b><br>
+          ${day.day.condition.text}
+        </div>
+        <div>
+          <img src="https:${day.day.condition.icon}" />
+          <div>${min} / ${max} ${symbol}</div>
+        </div>
+      `;
+
+      forecastBox.appendChild(div);
+    });
+
+  } catch {
+    error.innerText = "Місто не знайдено";
+  }
+}
+
+/* 🔎 AUTOCOMPLETE */
+function handleInput() {
+  const query = document.getElementById("cityInput").value;
+  const box = document.getElementById("suggestions");
+
+  clearTimeout(debounceTimer);
+
+  if (!query) {
+    box.innerHTML = "";
+    return;
+  }
+
+  debounceTimer = setTimeout(async () => {
+    try {
+      const res = await fetch(
+        `https://api.weatherapi.com/v1/search.json?key=${API_KEY}&q=${query}`
+      );
+
+      const data = await res.json();
+
+      box.innerHTML = "";
+
+      data.slice(0, 6).forEach(city => {
+        const div = document.createElement("div");
+        div.className = "suggestion";
+        div.innerText = `${city.name}, ${city.country}`;
+
+        div.onclick = () => {
+          document.getElementById("cityInput").value = city.name;
+          box.innerHTML = "";
+          getWeather(city.name);
+        };
+
+        box.appendChild(div);
+      });
+
+    } catch {
+      box.innerHTML = "";
+    }
+  }, 300);
+}
+</script>
+
+</body>
+</html>
